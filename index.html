@@ -120,7 +120,7 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
 <header class="top">
   <div class="w">
     <h1>大模型是怎么“想”的？</h1>
-    <p>以我（Claude）为例的一段有声小动画，共 10 段，大约 4 分钟。点下面的大按钮就开始，记得打开声音。</p>
+    <p>以我（Claude）为例的一段有声小动画，共 10 段，大约 3 分钟。点下面的大按钮就开始，记得打开声音。</p>
   </div>
 </header>
 <main>
@@ -144,13 +144,13 @@ button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var
     <h2 id="stt"></h2>
     <div id="lines"></div>
   </section>
-  <p class="note" id="note">配音是 AI 合成的“晓晓”声音，音效来自 Freesound（CC0 免费授权）。手机请关掉静音模式。</p>
+  <p class="note" id="note">配音是 AI 合成的 dylan 声音（北京口音男声），音效来自 Freesound（CC0 免费授权）。手机请关掉静音模式。</p>
   <p class="foot">画面里的百分比只是为了讲解画的示意，不是我真实的内部数值。</p>
 </main>
 <script>
 {
 const $=id=>document.getElementById(id);
-const NOTE='配音是 AI 合成的“晓晓”声音，音效来自 Freesound（CC0 免费授权）。手机请关掉静音模式。';
+const NOTE='配音是 AI 合成的 dylan 声音（北京口音男声），音效来自 Freesound（CC0 免费授权）。手机请关掉静音模式。';
 const rng=s=>()=>(s=s*16807%2147483647)/2147483647;
 const T=(s,c='',x='')=>[...s].map((ch,i)=>`<span class="tl ${c}" ${typeof x==='function'?x(ch,i):x}>${ch}</span>`).join('');
 const bar=(k,p,at,hi)=>`<div class="br${hi?' hi':''}" data-at="${at}"><span class="k">${k}</span><span class="bar"><i style="--w:${p}%"></i></span><span class="v">${p}%</span></div>`;
