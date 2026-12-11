@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大模型如何思考</title>
+<meta name="claude:search" content="一段带中文配音、音效和字幕的科普小动画，以 Claude 为例，用文字接龙的比方给零基础的人讲大语言模型怎么一个字一个字地生成回答。共十段，可以播放、暂停、跳段、关声音和调慢语速。画面是蓝白配色的词块、打分条和草稿纸插图，类似有声绘本或讲解短片。">
+<style>
+/* VOICE a patient picture book read aloud: one short sentence, one picture, no jargon
+   IDEA a narrated cartoon short: stage above, spoken subtitles below, like a TV explainer with captions
+   PICTURE the stage: big word tiles, score bars, a wall of books, a draft sheet, each element appearing as its sentence is spoken
+   COLOUR white ground, cobalt #1240e0 strip and tiles, pale #eef2ff stage, orange #f2500f for the guessed word
+   TYPE Space Grotesk 600 for figures + Noto Sans SC for all Chinese
+   LAYOUT one centred player up to 1000px: stage, progress, controls, subtitles; phone keeps the same order */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d14,#e6eaff);--mute:light-dark(#5a6078,#9aa3c4);--pale:light-dark(#eef2ff,#121a35);--line:light-dark(#d3daf2,#2a3563);--cob:light-dark(#1240e0,#6a8bff);--acc:light-dark(#f2500f,#ff7a45);--strip:#1240e0}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:700;letter-spacing:-.01em;line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.5vw,44px)}
+h2{font-size:clamp(22px,3vw,28px);margin-bottom:10px}
+.top{background:var(--strip);color:#fff;padding:clamp(22px,3vw,36px) max(5vw,16px)}
+.top .w{max-width:1000px;margin:0 auto}
+.top p{margin:8px 0 0;color:#dfe6ff;font-size:17px}
+main{max-width:1000px;margin:0 auto;padding:20px max(3vw,16px) 40px}
+.stage{position:relative;background:var(--pale);border-radius:18px;aspect-ratio:16/9;min-height:340px;overflow:hidden;display:grid;place-items:center;padding:24px}
+.start{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--pale) 94%,transparent);border:0;border-radius:0;cursor:pointer;z-index:5;padding:20px}
+.start span{display:flex;flex-direction:column;align-items:center;gap:12px;font:700 20px/1.3 "Noto Sans SC",sans-serif;color:var(--ink)}
+.start i{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--cob);color:#fff;font-style:normal;font-size:38px;padding-left:6px;box-shadow:0 0 0 12px color-mix(in srgb,var(--cob) 20%,transparent);animation:pulse 1.6s infinite}
+.start small{font-size:15px;font-weight:400;color:var(--mute)}
+@keyframes pulse{50%{box-shadow:0 0 0 22px color-mix(in srgb,var(--cob) 8%,transparent)}}
+.prog{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin:14px 0}
+.prog button{height:28px;min-height:0;padding:0;border:0;background:transparent;cursor:pointer}
+.prog button::before{content:"";display:block;height:8px;border-radius:4px;background:var(--line)}
+.prog button.done::before{background:color-mix(in srgb,var(--cob) 55%,var(--line))}
+.prog button.on::before{background:var(--cob);height:10px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.grp{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:700 16px/1 "Noto Sans SC",sans-serif;min-height:48px;padding:0 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--cob)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--cob);border-color:var(--cob);color:#fff;min-width:120px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grp label{font-size:15px;color:var(--mute);margin-right:2px}
+.sub{margin-top:18px;background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:20px 22px}
+.sub .n{font:600 14px "Space Grotesk",sans-serif;color:var(--cob);margin-bottom:4px}
+.sub p{margin:0 0 6px;font-size:clamp(18px,2.2vw,21px);color:var(--mute);padding:4px 10px;border-radius:8px;transition:background .3s,color .3s}
+.sub p.on{color:var(--ink);background:color-mix(in srgb,var(--cob) 12%,transparent);font-weight:700}
+.note{font-size:15px;color:var(--mute);margin:12px 2px 0}
+.note.warn{color:var(--acc);font-weight:700}
+/* stage pieces */
+.col{display:flex;flex-direction:column;align-items:center;gap:18px;width:100%}
+.row{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
+.tl{display:inline-grid;place-items:center;min-width:1.9em;font:700 clamp(22px,3.4vw,34px)/1 "Noto Sans SC",sans-serif;padding:.32em .3em;border-radius:10px;background:var(--bg);border:2px solid var(--line);transition:opacity .4s,border-color .4s,background .4s,transform .4s}
+.tl.m{background:var(--cob);border-color:var(--cob);color:#fff}
+.tl.a{background:var(--acc);border-color:var(--acc);color:#fff}
+.tl.slot{border:3px dashed var(--acc);color:var(--acc);animation:blink 1.1s infinite}
+.tl.sm{font-size:clamp(18px,2.4vw,24px)}
+.tl.dm{opacity:.3}
+.tl.k{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,var(--bg));transform:translateY(-8px)}
+.tl.sc{animation:scan .5s both;animation-delay:var(--d)}
+@keyframes scan{50%{border-color:var(--cob);transform:translateY(-6px)}}
+@keyframes blink{50%{opacity:.4}}
+.tag{font-weight:700;font-size:clamp(18px,2.6vw,26px);background:var(--ink);color:var(--bg);padding:10px 20px;border-radius:12px;text-align:center}
+.tag.o{background:var(--acc);color:#fff}
+.me{display:flex;align-items:center;gap:12px;font-size:18px;color:var(--mute)}
+.me span{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:var(--cob);color:#fff;font-size:32px;font-weight:700}
+.card{background:var(--bg);border-radius:14px;padding:14px 20px;font-size:clamp(20px,2.8vw,28px);font-weight:700;display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center}
+.mark{font-size:20px;font-weight:700}
+.x{color:var(--acc)}.ok{color:var(--cob)}
+.knobs{display:flex;gap:6px}
+.knob{width:34px;height:34px;transition:transform 1.2s cubic-bezier(.3,1.4,.5,1)}
+.on .knob{transform:rotate(var(--r))}
+.bars{display:flex;flex-direction:column;gap:10px;width:min(560px,100%)}
+.br{display:grid;grid-template-columns:3.4em minmax(0,1fr) 3.4em;gap:10px;align-items:center}
+.br .k{font-size:clamp(20px,2.8vw,26px);font-weight:700;text-align:center}
+.bar{height:28px;background:var(--bg);border-radius:7px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--cob);border-radius:7px;transition:width 1.1s cubic-bezier(.2,.8,.2,1)}
+.on .bar i,.on.bar i{width:var(--w)}
+.br.hi .bar i{background:var(--acc)}
+.br.hi .k{color:var(--acc)}
+.br .v{font:600 18px "Space Grotesk",sans-serif;text-align:right}
+.cmp{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1fr);gap:24px;align-items:end;width:100%}
+.side{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-size:16px}
+.wall{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px;justify-content:center;max-height:210px;overflow:hidden}
+.wall b,.one b{display:block;width:12px;border-radius:2px 2px 0 0;background:var(--cob)}
+.one{display:flex;align-items:flex-end;gap:6px}
+.one svg{width:38px;height:64px;color:var(--ink)}
+.seq{opacity:0}
+.seq.on,.on .seq{animation:pop .45s both;animation-delay:var(--d,0s)}
+@keyframes pop{0%{opacity:0;transform:scale(.4) translateY(-24px)}70%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:none}}
+.loop{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 8px;font-size:clamp(15px,2vw,18px);font-weight:700}
+.loop span{background:var(--bg);border:2px solid var(--cob);border-radius:10px;padding:6px 12px}
+.loop em{font-style:normal;color:var(--cob)}
+.loop .back{color:var(--acc);border-color:var(--acc)}
+.glow .tl{border-color:var(--cob)}
+.out{display:flex;flex-direction:column;gap:8px;font-size:clamp(17px,2.4vw,22px)}
+.out div{background:var(--bg);border-radius:10px;padding:8px 14px}
+.out b{color:var(--acc)}
+.draft{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.3fr) auto minmax(0,1fr);gap:10px;align-items:center;width:100%}
+.draft .p{background:var(--bg);border-radius:14px;padding:14px;text-align:center;min-height:150px;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.draft .p small{font-size:15px;color:var(--mute)}
+.draft .p strong{font:600 clamp(20px,2.8vw,28px) "Space Grotesk","Noto Sans SC",sans-serif}
+.draft .paper{background:repeating-linear-gradient(var(--bg) 0 31px,var(--line) 31px 32px)}
+.draft .ln{font:600 clamp(16px,2.2vw,20px) "Space Grotesk",sans-serif;color:var(--cob)}
+.draft .ar{font-size:26px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.chips span{background:var(--bg);border:2px solid var(--line);border-radius:999px;padding:8px 16px;font-size:clamp(16px,2.2vw,20px);font-weight:700}
+.eq{font-size:clamp(22px,3.4vw,34px);font-weight:700;text-align:center;line-height:1.35}
+.eq b{color:var(--cob)}
+[data-at]{opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s}
+[data-at].on{opacity:1;transform:none}
+.foot{font-size:14px;color:var(--mute);margin-top:22px}
+@media(max-width:700px){.stage{aspect-ratio:auto;min-height:400px;padding:18px 12px}.cmp{grid-template-columns:minmax(0,1fr)}.wall{max-height:150px}.draft{grid-template-columns:minmax(0,1fr)}.draft .ar{transform:rotate(90deg);justify-self:center;line-height:1}.draft .p{min-height:0}.ctl{justify-content:center}.sub{padding:16px 12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.seq{opacity:1}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="w">
+    <h1>大模型是怎么“想”的？</h1>
+    <p>以我（Claude）为例的一段有声小动画，共 10 段，大约 4 分钟。点下面的大按钮就开始，记得打开声音。</p>
+  </div>
+</header>
+<main>
+  <div class="stage" id="stage" aria-live="off"></div>
+  <div class="prog" id="prog" aria-label="选择段落"></div>
+  <div class="ctl">
+    <div class="grp">
+      <button id="prev" aria-label="上一段">⏮ 上一段</button>
+      <button id="play" class="pri">▶ 播放</button>
+      <button id="next" aria-label="下一段">下一段 ⏭</button>
+    </div>
+    <div class="grp">
+      <button id="snd" aria-pressed="true">🔊 声音开</button>
+      <label>语速</label>
+      <button id="slow" aria-pressed="false">慢</button>
+      <button id="norm" aria-pressed="true">正常</button>
+    </div>
+  </div>
+  <section class="sub" aria-live="polite">
+    <div class="n" id="num"></div>
+    <h2 id="stt"></h2>
+    <div id="lines"></div>
+  </section>
+  <p class="note" id="note">配音是 AI 合成的“晓晓”声音，音效来自 Freesound（CC0 免费授权）。手机请关掉静音模式。</p>
+  <p class="foot">画面里的百分比只是为了讲解画的示意，不是我真实的内部数值。</p>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const NOTE='配音是 AI 合成的“晓晓”声音，音效来自 Freesound（CC0 免费授权）。手机请关掉静音模式。';
+const rng=s=>()=>(s=s*16807%2147483647)/2147483647;
+const T=(s,c='',x='')=>[...s].map((ch,i)=>`<span class="tl ${c}" ${typeof x==='function'?x(ch,i):x}>${ch}</span>`).join('');
+const bar=(k,p,at,hi)=>`<div class="br${hi?' hi':''}" data-at="${at}"><span class="k">${k}</span><span class="bar"><i style="--w:${p}%"></i></span><span class="v">${p}%</span></div>`;
+const spines=(n,seed)=>{const r=rng(seed);let h='';for(let i=0;i<n;i++)h+=`<b class="seq" style="height:${40+r()*60|0}px;background:color-mix(in srgb,var(--cob) ${55+r()*45|0}%,var(--pale));--d:${(i*.018).toFixed(3)}s"></b>`;return h};
+const knobs=n=>{let h='';for(let i=0;i<n;i++)h+=`<svg class="knob" style="--r:${[70,-50,120,-90,40,-130][i%6]}deg" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="14" fill="var(--bg)" stroke="var(--cob)" stroke-width="3"/><line x1="17" y1="17" x2="17" y2="6" stroke="var(--cob)" stroke-width="3.5" stroke-linecap="round"/></svg>`;return h};
+const person='<svg viewBox="0 0 38 64" aria-hidden="true"><circle cx="19" cy="11" r="9" fill="currentColor"/><path d="M4 64V36a15 15 0 0 1 30 0v28z" fill="currentColor"/></svg>';
+const POEM='床前明月光，疑是地上';
+
+const SC=[
+ {t:'我只会做一件事：猜下一个字',lines:['我是 Claude，一个人工智能。','比如你给我半句诗：床前明月光，疑是地上……','我要做的只有一件事：猜下一个字是什么。','其实不管你问我什么，我做的都是这件事。'],
+  html:()=>`<div class="col"><div class="me" data-at="0"><span>我</span>Claude</div><div class="row" data-at="1">${T(POEM)}<span class="tl slot" data-at="2">？</span></div><div class="tag" data-at="3">我的全部工作 = 猜下一个字</div></div>`},
+ {t:'我读过非常多的文字',lines:['为什么我能猜得准？','因为在训练的时候，我读过非常非常多的文字：书、网页、文章、对话……','多到一个人读很多辈子都读不完。'],
+  html:()=>`<div class="col"><div class="tag" data-at="0">为什么我能猜得准？</div><div class="cmp"><div class="side" data-at="1"><div class="wall">${spines(140,11)}</div><b>我训练时读过的文字</b></div><div class="side" data-at="2"><div class="one">${person}<b class="seq" style="height:30px"></b></div><b>一个人一辈子能读的</b></div></div></div>`},
+ {t:'读的时候，我一直在做填空题',lines:['读的时候，我一直在做填空题：把下一个字遮住，让我猜。','比如“今天天气真……”，我一开始乱猜，猜了“坏”。','可答案是“好”。猜错了，我脑子里的小旋钮就拧一拧。','这样练了无数次，我就越猜越准。'],
+  html:()=>`<div class="col"><div class="card" data-at="0">今天天气真 <span class="tl slot">？</span></div><div class="row" data-at="1"><span class="tl">坏</span><span class="mark x">✗ 猜错了</span></div><div class="row" data-at="2"><span class="tl m">好</span><span class="mark ok">✓ 正确答案</span><span class="knobs">${knobs(6)}</span></div><div class="bars" data-at="3"><div class="br"><span class="k" style="font-size:16px">准确度</span><span class="bar"><i style="--w:90%"></i></span><span class="v">↑</span></div></div></div>`},
+ {t:'猜之前，先回头找线索',lines:['回到你的问题。','猜之前，我会先回头把前面的字看一遍，找出最重要的线索。','明月、光、地上……','这些线索让我认出来：这是李白的《静夜思》。'],
+  html:()=>`<div class="col"><div class="row" data-at="0">${T(POEM,'',(c,i)=>`style="--d:${(i*.12).toFixed(2)}s" data-c="1:sc ${'明月光地上'.includes(c)?'2:k':'2:dm'}"`)}<span class="tl slot">？</span></div><div class="tag" data-at="1">↶ 回头看一遍，找重点</div><div class="card" data-at="3">这是《静夜思》，作者李白</div></div>`},
+ {t:'给每个可能的字打分',lines:['接下来，我会把所有可能的字都想一遍，给每个字打个分。','“霜”的分数最高，大约百分之八十六。','“的”、“雪”、“光”这些字，也有一点点可能。'],
+  html:()=>`<div class="col"><div class="row" data-at="0">${T('疑是地上','sm')}<span class="tl sm slot">？</span></div><div class="bars">${bar('霜',86,1,1)}${bar('的',4,2)}${bar('雪',3,2)}${bar('光',2,2)}${bar('水',1,2)}</div></div>`},
+ {t:'选中一个字，接上去',lines:['我选中了“霜”，把它接在句子后面。','现在这句话变成了：床前明月光，疑是地上霜。'],
+  html:()=>`<div class="col"><div class="row" data-c="1:glow">${T(POEM)}<span class="tl a seq" data-at="0">霜</span></div><div class="tag o" data-at="1">接上了一个字！</div></div>`},
+ {t:'然后再猜下一个，一直重复',lines:['接着，我带着这句新的话，再去猜下一个字。','猜出来，接上；再猜，再接上……','我回答你的每一段话，都是这样一个字一个字接出来的。','就像玩文字接龙。'],
+  html:()=>`<div class="col"><div class="row">${T(POEM)}<span class="tl m">霜</span><span class="tl a seq" data-at="0">。</span><span data-at="1" style="display:contents">${T('举头望明月','a seq',(c,i)=>`style="--d:${i*.35}s"`)}</span></div><div class="row" data-at="2">${T('，低头思故乡。','a seq',(c,i)=>`style="--d:${i*.3}s"`)}</div><div class="loop" data-at="0"><span>回头看前面</span><em>→</em><span>给字打分</span><em>→</em><span>选一个接上</span><em>→</em><span class="back">↺ 再来一遍</span></div><div class="tag" data-at="3">文字接龙</div></div>`},
+ {t:'为什么我每次回答不太一样',lines:['有时候，好几个字的分数差不多。','比如“我的猫最喜欢……”，后面可以是“晒太阳”，也可以是“吃鱼”。','我会按分数抽签，不一定每次都选第一名。','所以同一个问题，我每次的回答可能不太一样。'],
+  html:()=>`<div class="col"><div class="row" data-at="0">${T('我的猫最喜欢','sm')}<span class="tl sm slot">？</span></div><div class="bars" data-at="0">${bar('晒',30,1,1)}${bar('吃',26,1,1)}${bar('睡',20,0)}</div><div class="out" data-at="2"><div>第一次抽：我的猫最喜欢<b>晒太阳</b>。</div><div>第二次抽：我的猫最喜欢<b>吃鱼</b>。</div></div><div class="tag" data-at="3">回答不一样，是正常的</div></div>`},
+ {t:'遇到难题，先打草稿',lines:['遇到难题时，我可以先打草稿：把思路一步一步写下来，再给答案。','草稿也是一个字一个字接出来的。','但写下中间步骤以后，我就更不容易出错，就像你做数学题要列算式一样。'],
+  html:()=>`<div class="draft"><div class="p" data-at="0"><small>难题</small><strong>17 × 24 = ?</strong></div><span class="ar" data-at="0">→</span><div class="p paper" data-at="0"><small>草稿</small><span class="ln seq" data-at="1" style="--d:.1s">17 × 20 = 340</span><span class="ln seq" data-at="1" style="--d:.9s">17 × 4 = 68</span><span class="ln seq" data-at="1" style="--d:1.7s">340 + 68 = 408</span></div><span class="ar" data-at="2">→</span><div class="p" data-at="2"><small>答案</small><strong style="color:var(--acc)">408 ✓</strong></div></div>`},
+ {t:'总结一下',lines:['所以，大模型就像一个读过海量文字的接龙高手。','平时我不是在网上现查答案，而是凭训练时练出来的感觉来猜，所以我也会记错、说错。','至于我算不算真的在“思考”，科学家们还在研究，我自己也说不准。','谢谢收看！'],
+  html:()=>`<div class="col"><div class="eq" data-at="0">大模型 ≈ <b>读过海量文字</b> 的<br><b>文字接龙高手</b></div><div class="chips" data-at="1"><span>一个字一个字地猜</span><span>平时不是上网现查</span><span>也会记错、说错</span></div><div class="chips" data-at="2"><span>算不算真的在思考？科学家还在研究</span></div><div class="tag o" data-at="3">谢谢收看！</div></div>`}
+];
+
+let sc=0,ln=0,playing=false,finished=false,sound=true,rate=1,gen=0,tm=[];
+const stage=$('stage');
+const nar=new Audio();nar.preload='auto';
+let ac=null;const buf={};
+function initSfx(){
+  if(ac){if(ac.state==='suspended')ac.resume();return}
+  try{ac=new(window.AudioContext||window.webkitAudioContext)();
+    ['pop','whoosh','page','click'].forEach(n=>fetch(`sfx/${n}.mp3`).then(r=>r.arrayBuffer()).then(a=>new Promise((ok,no)=>ac.decodeAudioData(a,ok,no))).then(b=>{buf[n]=b}).catch(()=>{}))}catch(e){ac=null}
+}
+function fx(n,delay,vol){
+  if(!sound||!ac||!buf[n])return;
+  try{const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=vol;s.buffer=buf[n];s.connect(g);g.connect(ac.destination);s.start(ac.currentTime+(delay||0))}catch(e){}
+}
+function note(m){const n=$('note');n.textContent=m;n.className='note warn'}
+function stopAll(){tm.forEach(clearTimeout);tm=[];gen++;nar.onended=null;nar.onerror=null;try{nar.pause()}catch(e){}}
+function speak(done){
+  const g=gen;let ended=false;
+  const fin=()=>{if(ended||g!==gen)return;ended=true;done()};
+  const text=SC[sc].lines[ln],est=Math.max(2600,text.length*250/rate);
+  const wait=ms=>tm.push(setTimeout(fin,ms));
+  if(!sound)return wait(est);
+  nar.onended=fin;
+  nar.onerror=()=>{if(g!==gen)return;note('配音文件没加载出来，先用字幕自动播放。');wait(est)};
+  nar.src=`audio/s${sc}_${ln}.mp3`;
+  nar.playbackRate=rate;nar.defaultPlaybackRate=rate;
+  const p=nar.play();
+  if(p&&p.catch)p.catch(e=>{if(g!==gen)return;if(e&&e.name==='NotAllowedError'){pause();note('浏览器暂停了声音，点一下“播放”就能继续。')}else wait(est)});
+  tm.push(setTimeout(fin,est*2.5+8000));
+  const nx=ln<SC[sc].lines.length-1?`audio/s${sc}_${ln+1}.mp3`:sc<SC.length-1?`audio/s${sc+1}_0.mp3`:null;
+  if(nx){const a=new Audio();a.preload='auto';a.src=nx}
+}
+function cue(b){
+  const fresh=[...stage.querySelectorAll('[data-at]')].filter(e=>+e.dataset.at===b);
+  if(!fresh.length)return;
+  if(sc===5&&b===0)return fx('click',.1,.45);
+  const tiles=fresh.flatMap(e=>e.matches('.tl.seq')?[e]:[...e.querySelectorAll('.tl.seq')]);
+  if(tiles.length){tiles.forEach(t=>fx('pop',parseFloat(getComputedStyle(t).getPropertyValue('--d'))||0,.3));return}
+  if(fresh.some(e=>e.matches('.br,.bars')||e.querySelector('.br,.wall')))return fx('whoosh',0,.22);
+  fx('pop',0,.22);
+}
+function beat(b){
+  stage.querySelectorAll('[data-at]').forEach(e=>e.classList.toggle('on',+e.dataset.at<=b));
+  stage.querySelectorAll('[data-c]').forEach(e=>e.dataset.c.split(' ').forEach(p=>{const[n,c]=p.split(':');e.classList.toggle(c,b>=+n)}));
+}
+function subs(){
+  const S=SC[sc];
+  $('num').textContent=`第 ${sc+1} 段 / 共 ${SC.length} 段`;
+  $('stt').textContent=S.t;
+  $('lines').innerHTML=S.lines.map((l,i)=>`<p class="${(playing||ln>0)&&i===ln?'on':''}">${l}</p>`).join('');
+}
+function build(){
+  stage.innerHTML=SC[sc].html();
+  [...$('prog').children].forEach((b,i)=>{b.className=i<sc?'done':i===sc?'on':'';b.setAttribute('aria-current',i===sc?'step':'false')});
+}
+function ui(){
+  $('play').textContent=finished?'↻ 再看一遍':playing?'❚❚ 暂停':'▶ 播放';
+  $('prev').disabled=sc===0;$('next').disabled=sc===SC.length-1;
+  subs();
+}
+function playLine(){
+  const S=SC[sc];beat(ln);cue(ln);ui();
+  speak(()=>{
+    if(!playing)return;
+    if(ln<S.lines.length-1){ln++;tm.push(setTimeout(playLine,350))}
+    else if(sc<SC.length-1){tm.push(setTimeout(()=>{sc++;ln=0;build();fx('page',0,.35);playLine()},900))}
+    else{playing=false;finished=true;ui()}
+  });
+}
+function play(){
+  const ov=stage.querySelector('.start');if(ov)ov.remove();
+  if(finished){finished=false;sc=0;ln=0;build()}
+  else if(!stage.querySelector('[data-at]'))build();
+  stopAll();playing=true;initSfx();
+  const n=$('note');if(n.classList.contains('warn')){n.className='note';n.textContent=NOTE}
+  playLine();
+}
+function pause(){playing=false;stopAll();ui()}
+function go(i){
+  if(i<0||i>=SC.length)return;
+  const was=playing;stopAll();finished=false;sc=i;ln=0;build();
+  const ov=stage.querySelector('.start');if(ov)ov.remove();
+  fx('page',0,.35);
+  if(was){playing=true;playLine()}else{beat(99);ui()}
+}
+
+$('prog').innerHTML=SC.map((s,i)=>`<button aria-label="第${i+1}段：${s.t}" title="${s.t}"></button>`).join('');
+$('prog').onclick=e=>{const b=e.target.closest('button');if(b)go([...$('prog').children].indexOf(b))};
+$('play').onclick=()=>playing?pause():play();
+$('prev').onclick=()=>go(sc-1);
+$('next').onclick=()=>go(sc+1);
+$('snd').onclick=()=>{sound=!sound;$('snd').setAttribute('aria-pressed',sound);$('snd').textContent=sound?'🔊 声音开':'🔇 声音关';if(playing){stopAll();playing=true;playLine()}};
+const setRate=(r,b)=>{rate=r;$('slow').setAttribute('aria-pressed',b==='slow');$('norm').setAttribute('aria-pressed',b==='norm');if(playing){stopAll();playing=true;playLine()}};
+$('slow').onclick=()=>setRate(.85,'slow');
+$('norm').onclick=()=>setRate(1,'norm');
+document.addEventListener('keydown',e=>{if(e.target.closest('button'))return;if(e.key==='ArrowRight')go(sc+1);if(e.key==='ArrowLeft')go(sc-1);if(e.key===' '){e.preventDefault();playing?pause():play()}});
+
+build();beat(99);ui();
+stage.insertAdjacentHTML('beforeend','<button class="start" id="start"><span><i>▶</i>点我开始看动画<small>会有中文语音讲解，请打开声音</small></span></button>');
+$('start').onclick=play;
+}
+</script>
+</body>
+</html>
